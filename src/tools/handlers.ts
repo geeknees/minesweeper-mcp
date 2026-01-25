@@ -2,7 +2,7 @@
 // ABOUTME: Validates inputs and delegates to the Rails client.
 
 import { RailsClient } from "../rails/client.js";
-import { requireCoordinates, requireString } from "./validation.js";
+import { requireCoordinates, requireString, requireStringOrEnv } from "./validation.js";
 
 export type ToolDefinition = {
   name: string;
@@ -33,13 +33,14 @@ export function createTools(rails: RailsClient): {
           properties: {
             user_slug: { type: "string" },
           },
-          required: ["user_slug"],
         },
       },
       async (input) => {
-        const userSlug = requireString(
+        const userSlug = requireStringOrEnv(
           (input as { user_slug?: unknown })?.user_slug,
-          "user_slug"
+          "user_slug",
+          process.env.MINESWEEPER_USER_SLUG,
+          "MINESWEEPER_USER_SLUG"
         );
         return rails.startGame(userSlug);
       }
@@ -162,13 +163,14 @@ export function createTools(rails: RailsClient): {
           properties: {
             user_slug: { type: "string" },
           },
-          required: ["user_slug"],
         },
       },
       async (input) => {
-        const userSlug = requireString(
+        const userSlug = requireStringOrEnv(
           (input as { user_slug?: unknown })?.user_slug,
-          "user_slug"
+          "user_slug",
+          process.env.MINESWEEPER_USER_SLUG,
+          "MINESWEEPER_USER_SLUG"
         );
         return rails.listGames(userSlug);
       }

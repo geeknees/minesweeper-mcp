@@ -18,6 +18,23 @@ export function requireString(value: unknown, label: string): string {
   return value;
 }
 
+export function requireStringOrEnv(
+  value: unknown,
+  label: string,
+  envValue: string | undefined,
+  envLabel: string
+): string {
+  if (typeof value === "string" && value.trim() !== "") {
+    return value;
+  }
+
+  if (typeof envValue === "string" && envValue.trim() !== "") {
+    return envValue;
+  }
+
+  throw new ValidationError(`${label} must be provided or set via ${envLabel}`);
+}
+
 export function requireCoordinates(input: unknown): Coordinates {
   if (!input || typeof input !== "object") {
     throw new ValidationError("x and y are required");
