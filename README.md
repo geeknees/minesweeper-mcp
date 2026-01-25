@@ -406,4 +406,3 @@ tar -tf *.tgz | head
 * `MINESWEEPER_BASE_URL` が間違っている
 * Rails が落ちている
 * `REQUEST_TIMEOUT_MS` を増やす
-
