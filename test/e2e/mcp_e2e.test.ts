@@ -27,6 +27,8 @@ type JsonRpcResponse = {
 
 class StdioRpcClient {
   private buffer = Buffer.alloc(0);
+  private lineBuffer = "";
+  private transportMode: "header" | "line" | null = null;
   private pending = new Map<number, (response: JsonRpcResponse) => void>();
   private nextId = 1;
   private stderrBuffer = "";
@@ -68,9 +70,8 @@ class StdioRpcClient {
     }
     const id = this.nextId++;
     const payload = { jsonrpc: "2.0", id, method, params };
-    const message = JSON.stringify(payload);
-    const header = `Content-Length: ${Buffer.byteLength(message, "utf8")}\r\n\r\n`;
-    this.proc.stdin.write(header + message);
+    const message = `${JSON.stringify(payload)}\n`;
+    this.proc.stdin.write(message);
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
@@ -88,42 +89,74 @@ class StdioRpcClient {
       throw new Error("stdin is not available");
     }
     const payload = { jsonrpc: "2.0", method, params };
-    const message = JSON.stringify(payload);
-    const header = `Content-Length: ${Buffer.byteLength(message, "utf8")}\r\n\r\n`;
-    this.proc.stdin.write(header + message);
+    const message = `${JSON.stringify(payload)}\n`;
+    this.proc.stdin.write(message);
   }
 
   private processBuffer(): void {
+    if (this.transportMode === null) {
+      const text = this.buffer.toString("utf8");
+      if (text.includes("Content-Length:")) {
+        this.transportMode = "header";
+      } else {
+        this.transportMode = "line";
+      }
+    }
+
+    if (this.transportMode === "header") {
+      while (true) {
+        const headerEnd = this.buffer.indexOf("\r\n\r\n");
+        if (headerEnd === -1) {
+          return;
+        }
+
+        const headerText = this.buffer.slice(0, headerEnd).toString("utf8");
+        const match = /Content-Length:\s*(\d+)/i.exec(headerText);
+        if (!match) {
+          this.buffer = this.buffer.slice(headerEnd + 4);
+          continue;
+        }
+
+        const contentLength = Number(match[1]);
+        const messageStart = headerEnd + 4;
+        const messageEnd = messageStart + contentLength;
+        if (this.buffer.length < messageEnd) {
+          return;
+        }
+
+        const messageText = this.buffer.slice(messageStart, messageEnd).toString("utf8");
+        this.buffer = this.buffer.slice(messageEnd);
+        this.handleResponse(messageText);
+      }
+    }
+
+    const chunkText = this.buffer.toString("utf8");
+    this.buffer = Buffer.alloc(0);
+    this.lineBuffer += chunkText;
+
     while (true) {
-      const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd === -1) {
+      const newlineIndex = this.lineBuffer.search(/\r?\n/);
+      if (newlineIndex === -1) {
         return;
       }
 
-      const headerText = this.buffer.slice(0, headerEnd).toString("utf8");
-      const match = /Content-Length:\s*(\d+)/i.exec(headerText);
-      if (!match) {
-        this.buffer = this.buffer.slice(headerEnd + 4);
+      const line = this.lineBuffer.slice(0, newlineIndex).trim();
+      this.lineBuffer = this.lineBuffer.slice(newlineIndex + 1);
+      if (!line) {
         continue;
       }
 
-      const contentLength = Number(match[1]);
-      const messageStart = headerEnd + 4;
-      const messageEnd = messageStart + contentLength;
-      if (this.buffer.length < messageEnd) {
-        return;
-      }
+      this.handleResponse(line);
+    }
+  }
 
-      const messageText = this.buffer.slice(messageStart, messageEnd).toString("utf8");
-      this.buffer = this.buffer.slice(messageEnd);
-
-      const response = JSON.parse(messageText) as JsonRpcResponse;
-      if (typeof response.id === "number") {
-        const resolver = this.pending.get(response.id);
-        if (resolver) {
-          this.pending.delete(response.id);
-          resolver(response);
-        }
+  private handleResponse(payload: string): void {
+    const response = JSON.parse(payload) as JsonRpcResponse;
+    if (typeof response.id === "number") {
+      const resolver = this.pending.get(response.id);
+      if (resolver) {
+        this.pending.delete(response.id);
+        resolver(response);
       }
     }
   }
