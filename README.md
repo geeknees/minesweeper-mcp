@@ -96,4 +96,4 @@ MCP Host（Claude Desktop / Claude Code など）の設定ファイルに、stdi
 
 ## License
 
-TBD
+MIT
