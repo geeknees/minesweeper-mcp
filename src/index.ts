@@ -21,6 +21,7 @@ async function main(): Promise<void> {
     buffer = Buffer.concat([buffer, chunk]);
     void processBuffer();
   });
+  process.stdin.resume();
 
   async function processBuffer(): Promise<void> {
     while (true) {

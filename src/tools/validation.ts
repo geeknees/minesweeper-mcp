@@ -28,9 +28,11 @@ export function requireCoordinates(input: unknown): Coordinates {
     throw new ValidationError("x and y must be integers");
   }
 
-  if (x < 0 || x > 8 || y < 0 || y > 8) {
+  const xValue = x as number;
+  const yValue = y as number;
+  if (xValue < 0 || xValue > 8 || yValue < 0 || yValue > 8) {
     throw new ValidationError("x and y must be between 0 and 8");
   }
 
-  return { x: x as number, y: y as number };
+  return { x: xValue, y: yValue };
 }

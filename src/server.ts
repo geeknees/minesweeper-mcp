@@ -29,7 +29,9 @@ export type JsonRpcNotification = {
   params?: unknown;
 };
 
-export type RpcHandler = (message: JsonRpcRequest | JsonRpcNotification) => Promise<JsonRpcResponse | null>;
+type JsonRpcMessage = JsonRpcRequest | JsonRpcNotification;
+
+export type RpcHandler = (message: JsonRpcMessage) => Promise<JsonRpcResponse | null>;
 
 const PROTOCOL_VERSION = "2024-11-05";
 
@@ -43,7 +45,7 @@ export function createRpcHandler(config: Config): RpcHandler {
     }
 
     if (message.method === "initialize") {
-      if (message.id === undefined) {
+      if (!hasId(message)) {
         return null;
       }
 
@@ -63,7 +65,7 @@ export function createRpcHandler(config: Config): RpcHandler {
     }
 
     if (message.method === "tools/list") {
-      if (message.id === undefined) {
+      if (!hasId(message)) {
         return null;
       }
 
@@ -75,7 +77,7 @@ export function createRpcHandler(config: Config): RpcHandler {
     }
 
     if (message.method === "tools/call") {
-      if (message.id === undefined) {
+      if (!hasId(message)) {
         return null;
       }
 
@@ -124,7 +126,7 @@ export function createRpcHandler(config: Config): RpcHandler {
       }
     }
 
-    if (message.id !== undefined) {
+    if (hasId(message)) {
       return {
         jsonrpc: "2.0",
         id: message.id,
@@ -134,6 +136,10 @@ export function createRpcHandler(config: Config): RpcHandler {
 
     return null;
   };
+}
+
+function hasId(message: JsonRpcMessage): message is JsonRpcRequest & { id: number | string } {
+  return "id" in message && message.id !== undefined && message.id !== null;
 }
 
 function formatToolError(error: unknown): string {

@@ -29,26 +29,64 @@ class StdioRpcClient {
   private buffer = Buffer.alloc(0);
   private pending = new Map<number, (response: JsonRpcResponse) => void>();
   private nextId = 1;
+  private stderrBuffer = "";
+  private exited = false;
 
   constructor(private proc: ReturnType<typeof spawn>) {
+    if (!proc.stdout || !proc.stdin) {
+      throw new Error("stdio pipes are required for MCP e2e test");
+    }
+
     proc.stdout.on("data", (chunk) => {
       this.buffer = Buffer.concat([this.buffer, chunk]);
       this.processBuffer();
     });
+
+    proc.stderr?.on("data", (chunk) => {
+      this.stderrBuffer += chunk.toString("utf8");
+    });
+
+    proc.on("exit", () => {
+      this.exited = true;
+      for (const [, resolver] of this.pending) {
+        resolver({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "process exited" } });
+      }
+      this.pending.clear();
+    });
   }
 
-  request(method: string, params?: unknown): Promise<JsonRpcResponse> {
+  getStderr(): string {
+    return this.stderrBuffer.trim();
+  }
+
+  request(method: string, params?: unknown, timeoutMs = 5000): Promise<JsonRpcResponse> {
+    if (!this.proc.stdin) {
+      throw new Error("stdin is not available");
+    }
+    if (this.exited) {
+      return Promise.resolve({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "process exited" } });
+    }
     const id = this.nextId++;
     const payload = { jsonrpc: "2.0", id, method, params };
     const message = JSON.stringify(payload);
     const header = `Content-Length: ${Buffer.byteLength(message, "utf8")}\r\n\r\n`;
     this.proc.stdin.write(header + message);
-    return new Promise((resolve) => {
-      this.pending.set(id, resolve);
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`RPC timeout for ${method}. stderr: ${this.stderrBuffer.trim()}`));
+      }, timeoutMs);
+      this.pending.set(id, (response) => {
+        clearTimeout(timeout);
+        resolve(response);
+      });
     });
   }
 
   notify(method: string, params?: unknown): void {
+    if (!this.proc.stdin) {
+      throw new Error("stdin is not available");
+    }
     const payload = { jsonrpc: "2.0", method, params };
     const message = JSON.stringify(payload);
     const header = `Content-Length: ${Buffer.byteLength(message, "utf8")}\r\n\r\n`;
@@ -102,8 +140,8 @@ test(
       MINESWEEPER_USER_SLUG: requireEnv(userSlug, "MINESWEEPER_USER_SLUG"),
     };
 
-    const rootDir = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-    const serverPath = path.join(rootDir, "dist", "index.js");
+    const distRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const serverPath = path.join(distRoot, "src", "index.js");
     const proc = spawn(process.execPath, [serverPath], {
       env,
       stdio: ["pipe", "pipe", "pipe"],
@@ -112,12 +150,17 @@ test(
     const client = new StdioRpcClient(proc);
 
     try {
-      const initResponse = await client.request("initialize", {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: { name: "test", version: "0.0.0" },
-      });
-      assert.ok(initResponse.result);
+    const initResponse = await client.request("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "test", version: "0.0.0" },
+    });
+    assert.equal(
+      initResponse.error,
+      undefined,
+      `initialize error: ${initResponse.error?.message ?? "unknown"}, stderr: ${client.getStderr()}`
+    );
+    assert.ok(initResponse.result);
       client.notify("initialized");
 
       const listResponse = await client.request("tools/list");
@@ -129,8 +172,9 @@ test(
         arguments: { user_slug: env.MINESWEEPER_USER_SLUG },
       });
       const startResult = startResponse.result as { content?: { text?: string }[]; isError?: boolean };
-      assert.equal(startResult.isError, undefined);
-      const startPayload = JSON.parse(startResult.content?.[0]?.text ?? "{}");
+      const startText = startResult.content?.[0]?.text ?? "";
+      assert.equal(startResult.isError, undefined, `user_start failed: ${startText}`);
+      const startPayload = JSON.parse(startText || "{}");
       assert.ok(startPayload.public_id);
 
       const stateResponse = await client.request("tools/call", {
@@ -138,7 +182,8 @@ test(
         arguments: { public_id: startPayload.public_id },
       });
       const stateResult = stateResponse.result as { content?: { text?: string }[]; isError?: boolean };
-      assert.equal(stateResult.isError, undefined);
+      const stateText = stateResult.content?.[0]?.text ?? "";
+      assert.equal(stateResult.isError, undefined, `game_state failed: ${stateText}`);
 
       await client.request("tools/call", {
         name: "game_end",
