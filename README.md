@@ -40,6 +40,49 @@ node dist/index.js
 
 ---
 
+## MCPの設定方法（Host側）
+
+MCP Host（Claude Desktop / Claude Code など）の設定ファイルに、stdioサーバとして登録します。
+ローカルで動かす場合は `dist/index.js` を指定し、環境変数を渡してください。
+
+### ローカル開発（distを直接起動）
+
+```json
+{
+  "mcpServers": {
+    "minesweeper": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/minesweeper-mcp/dist/index.js"],
+      "env": {
+        "MINESWEEPER_BASE_URL": "http://localhost:3000",
+        "MINESWEEPER_BEARER_TOKEN": "YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### 公開後（npxで起動）
+
+```json
+{
+  "mcpServers": {
+    "minesweeper": {
+      "command": "npx",
+      "args": ["minesweeper-mcp"],
+      "env": {
+        "MINESWEEPER_BASE_URL": "https://example.com",
+        "MINESWEEPER_BEARER_TOKEN": "YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+> 設定ファイルの場所や再読み込み方法は、使用しているMCP Hostのドキュメントに従ってください。
+
+---
+
 ## MCP Tools
 
 > ツール名は「Rails APIの意図が分かる」ように分けています。
@@ -361,5 +404,4 @@ tar -tf *.tgz | head
 * `MINESWEEPER_BASE_URL` が間違っている
 * Rails が落ちている
 * `REQUEST_TIMEOUT_MS` を増やす
-
 
