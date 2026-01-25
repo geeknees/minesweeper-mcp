@@ -7,6 +7,8 @@ Claude Code / Claude Desktop などの MCP Host からツールとして呼び�
 - 通信: stdio（stdout は MCP プロトコル専用 / ログは stderr のみ）
 - 操作: Rails の REST API に対して `start/open/flag/chord/end` を呼ぶ
 
+API: https://github.com/geeknees/minesweeper-for-ai
+
 ---
 
 ## Quick Start
