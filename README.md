@@ -71,7 +71,7 @@ MCP Host（Claude Desktop / Claude Code など）の設定ファイルに、stdi
   "mcpServers": {
     "minesweeper": {
       "command": "npx",
-      "args": ["minesweeper-mcp"],
+      "args": ["-y", "github:geeknees/minesweeper-mcp"],
       "env": {
         "MINESWEEPER_BASE_URL": "https://example.com",
         "MINESWEEPER_BEARER_TOKEN": "YOUR_TOKEN"
